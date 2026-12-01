@@ -2,7 +2,6 @@
 
 set -euo pipefail
 
-readonly SIGNING_IDENTITY="${SIGNING_IDENTITY:-Developer ID Application: ryuya watanabe (FZ35ZF3CZV)}"
 readonly APPLE_TEAM_ID="${APPLE_TEAM_ID:-FZ35ZF3CZV}"
 readonly ASC_KEY_PATH="${ASC_KEY_PATH:?Set ASC_KEY_PATH to the App Store Connect API private key}"
 readonly ASC_KEY_ID="${ASC_KEY_ID:?Set ASC_KEY_ID to the App Store Connect API key ID}"
@@ -10,6 +9,13 @@ readonly ASC_ISSUER_ID="${ASC_ISSUER_ID:?Set ASC_ISSUER_ID to the App Store Conn
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
+
+if [[ -z "${SIGNING_IDENTITY:-}" ]]; then
+  SIGNING_IDENTITY="$(
+    /usr/bin/ruby scripts/select-signing-identity.rb "Developer ID Application: ryuya watanabe ($APPLE_TEAM_ID)"
+  )"
+fi
+readonly SIGNING_IDENTITY
 
 version="$(awk '/^version:/ { split($2, parts, "+"); print parts[1]; exit }' pubspec.yaml)"
 readonly version
