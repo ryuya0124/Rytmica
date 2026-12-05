@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FLUTTER_VERSION: 3.50.0
+  FLUTTER_VERSION: 3.50.2
   RELEASE_VERSION: ${{ inputs.tag }}
 
 jobs:
