@@ -104,15 +104,15 @@ jobs:
     - name: Setup Ruby
       uses: ruby/setup-ruby@v1
       with:
-        ruby-version: '3.2'
+        ruby-version: '4.0'
         bundler-cache: false
 
     - name: Install Fastlane
       run: |
         cd ios
-        gem install bundler -v 4.0.23
-        bundle config set --local path 'vendor/bundle'
-        bundle install
+        gem install bundler -v 4.0.24 --no-document
+        bundle _4.0.24_ config set --local path 'vendor/bundle'
+        BUNDLE_FROZEN=true bundle _4.0.24_ install
 
     - name: Setup Git and Match credentials
       env:
