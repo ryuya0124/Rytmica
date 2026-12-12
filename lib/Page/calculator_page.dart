@@ -41,10 +41,13 @@ class CalculatorPageState extends State<CalculatorPage> {
     bpmController.addListener(_calculateNotes);
     _notesStreamController =
         StreamController<Map<String, List<Map<String, String>>>>();
+  }
 
-    // 初期計算をトリガー
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _calculateNotes();
+      if (mounted) _calculateNotes();
     });
   }
 
@@ -67,13 +70,14 @@ class CalculatorPageState extends State<CalculatorPage> {
     }
 
     final bpm = double.tryParse(bpmInput);
-    if (bpm == null || bpm <= 0) {
+    if (bpm == null || !bpm.isFinite || bpm <= 0) {
       _notesStreamController.add({});
       return;
     }
 
     final Map<String, List<Map<String, String>>> calculatedNotes = {};
 
+    final notes = context.read<SettingsModel>().allNotes;
     for (var baseNote in notes) {
       calculatedNotes[baseNote.name] = notes.map((targetNote) {
         final double targetBPM = calculateNoteBPM(bpm, baseNote, targetNote);

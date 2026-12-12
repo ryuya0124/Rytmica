@@ -1,13 +1,27 @@
 # F-Droid ビルド
 
-## 2026-11-15: 2.5.4
+## 2.5.4 の掲載申請
+
+2026-12-12 に [掲載申請 MR !54059](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/54059) を 2.5.4 に更新した。
+[ビルド設定](https://gitlab.com/ryuya0124/fdroiddata/-/blob/5872d36f97a55c28cd6fa72adae0449cbc45ebab/metadata/net.ryuya_dev.mnc.yml) は、
+[2.5.4 のリリース用ワークフロー](https://github.com/ryuya0124/Rytmica/blob/587e291911776f6945be55c03eddb8600721a2bc/.github/workflows/release_build.yml)
+から `FLUTTER_VERSION` を読み取る。このタグの `.fvmrc` に残っている 3.47.8 を使うと公開版を再現できない。
+
+Flutter SDK をタグでチェックアウトすると、3.50.0 の stable チャンネルでは既定で無効な HCPP が有効になり、
+`AndroidManifest.xml` に `io.flutter.embedding.android.EnableHcpp` が追加される。
+F-Droid ではビルド時に `FLUTTER_ENABLE_HCPP=false` を指定して公開版と同じ条件にそろえる。
+
+[申請元の CI](https://gitlab.com/ryuya0124/fdroiddata/-/pipelines/3189743073) は全 9 項目に成功した。
+[再現ビルド](https://gitlab.com/ryuya0124/fdroiddata/-/jobs/18911954391) では ARM32（401）、ARM64（402）、x86_64（403）のすべてが公開 APK と一致し、
+[APK 検査](https://gitlab.com/ryuya0124/fdroiddata/-/jobs/18911954399) も通過した。
+2026-12-12 時点で F-Droid 本体での 2.5.4 の CI と MR のマージは未確認。
+
+## 過去の検証結果
 
 2.5.2 の [公式 F-Droid CI](https://gitlab.com/fdroid/fdroiddata/-/pipelines/3021713267) は成功した。掲載 MR は未マージ。
 
 2.5.4 は Flutter 3.50.0 と更新済みライブラリでビルドし、ARM32・ARM64・x86_64 の独立した署名なしビルドに公開署名をコピーした結果、配布 APK とバイト単位で一致した。署名、16 KB アラインメント、暗号化依存メタデータブロックがないことも確認済み。
 [検証記録](release-validation/android-fdroid-2.5.4.json) と [更新パッチ](https://github.com/ryuya0124/Rytmica/releases/download/2.5.4/fdroid-2.5.4-update.patch) を公開した。
-
-2.5.4 の申請更新は未送信。Windows のブラウザー URL を安全に確認できないため画面操作が停止し、CLI 用の GitLab 認証情報も設定されていない。既存の 2.5.2 申請は維持している。2.5.4 の公式 F-Droid CI 成功・掲載完了を意味しない。
 
 ソースは GitHub で管理し、公式掲載のビルド定義は
 [fdroiddata](https://gitlab.com/fdroid/fdroiddata) へ提出する。
@@ -36,12 +50,16 @@ F-Droid 公式ビルド環境イメージで、ARM32・ARM64・x86_64 のソー�
 JNI ライブラリの一時パスに依存するビルド ID を除去し、アプリのビルドパスと
 PUB_CACHE のパスを揃えて再現可能にしている。公式 GitLab CI と掲載審査は別途必要。
 
-署名なしのリリース APK は、JDK 21、Flutter 3.50.0、Android SDK 37.0、
+## 署名なし APK のビルド
+
+対象リビジョンのリリース用ワークフローで指定された Flutter を使う。2.5.4 は 3.50.0、現在の開発版は 3.50.2 を使う。
+JDK 21、Android SDK 37.0、
 NDK r28c を用意し、以下で生成する。Android のビルドツールは
 AGP 9.2.1 / Gradle 9.4.1 / Kotlin 2.4.21 を使用する。
 AGP 9.1.0 は現在配布されている SDK 37.0 をクリーン環境で解決できない。
 
 ```sh
+export FLUTTER_ENABLE_HCPP=false
 flutter pub get --enforce-lockfile
 ORG_GRADLE_PROJECT_fdroid=true flutter build apk --release
 # 例: 2.5.4 の ARM64 だけの APK（Android versionCode 402）

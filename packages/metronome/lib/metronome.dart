@@ -35,7 +35,7 @@ class Metronome {
   Future<void> init(
     String mainPath, {
     String accentedPath = '',
-    int bpm = 120,
+    double bpm = 120,
     int volume = 50,
     bool enableTickCallback = false,
     int timeSignature = 4,
@@ -43,7 +43,7 @@ class Metronome {
     bool manageAudioSession = true,
   }) async {
     try {
-      MetronomePlatform.instance.init(
+      await MetronomePlatform.instance.init(
         mainPath,
         accentedPath: accentedPath,
         bpm: bpm,
@@ -100,13 +100,13 @@ class Metronome {
   }
 
   ///set the bpm of the metronome
-  Future<void> setBPM(int bpm) async {
+  Future<void> setBPM(double bpm) async {
     return MetronomePlatform.instance.setBPM(bpm);
   }
 
   ///get the bpm of the metronome
-  Future<int> getBPM() async {
-    int? bpm = await MetronomePlatform.instance.getBPM();
+  Future<double> getBPM() async {
+    double? bpm = await MetronomePlatform.instance.getBPM();
     return bpm ?? 120;
   }
 

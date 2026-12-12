@@ -18,17 +18,17 @@ public class Metronome {
     private final AudioTrack audioTrack;
     private short[] mainSound;
     private short[] accentedSound;
-    private short[] audioBuffer;
+    private volatile int generation;
     private final int SAMPLE_RATE;
-    public int audioBpm;
+    public double audioBpm;
     public int audioTimeSignature;
     public float audioVolume;
-    private boolean updated = false;
+    private volatile boolean updated = false;
     private EventChannel.EventSink eventTickSink;
     private int currentTick = 0;
 
     @SuppressWarnings("deprecation")
-    public Metronome(byte[] mainFileBytes, byte[] accentedFileBytes, int bpm, int timeSignature, float volume,
+    public Metronome(byte[] mainFileBytes, byte[] accentedFileBytes, double bpm, int timeSignature, float volume,
             int sampleRate) {
         SAMPLE_RATE = sampleRate;
         audioBpm = bpm;
@@ -78,15 +78,21 @@ public class Metronome {
     }
 
     public void pause() {
+        generation++;
         audioTrack.pause();
+        // pause() interrupts a blocking write. Drain the previous writer
+        // before flushing, so it cannot append old samples after a restart.
+        synchronized (mLock) {
+            audioTrack.flush();
+        }
     }
 
     public void stop() {
-        audioTrack.flush();
+        pause();
         audioTrack.stop();
     }
 
-    public void setBPM(int bpm) {
+    public void setBPM(double bpm) {
         if (bpm != audioBpm) {
             audioBpm = bpm;
             if (isPlaying()) {
@@ -150,7 +156,7 @@ public class Metronome {
 
     private short[] generateBuffer() {
         currentTick = 0;
-        int framesPerBeat = (int) (SAMPLE_RATE * 60 / (float) audioBpm);
+        int framesPerBeat = (int) Math.round(SAMPLE_RATE * 60.0 / audioBpm);
         short[] bufferBar;
         if (audioTimeSignature < 2) {
             bufferBar = new short[framesPerBeat];
@@ -172,7 +178,7 @@ public class Metronome {
     void onTick() {
         if (eventTickSink == null)
             return;
-        int framesPerBeat = (int) ((SAMPLE_RATE * 60.0) / audioBpm);
+        int framesPerBeat = (int) Math.round(SAMPLE_RATE * 60.0 / audioBpm);
         audioTrack.setPositionNotificationPeriod(framesPerBeat);
         audioTrack.setPlaybackPositionUpdateListener(new AudioTrack.OnPlaybackPositionUpdateListener() {
             @Override
@@ -196,17 +202,13 @@ public class Metronome {
     }
 
     private void startMetronome() {
+        final int session = ++generation;
         new Thread(() -> {
-            while (isPlaying()) {
-                synchronized (mLock) {
-                    if (!isPlaying()) {
-                        return;
-                    }
-                    if (updated) {
-                        audioBuffer = generateBuffer();
-                    } else {
-                        audioTrack.write(audioBuffer, 0, audioBuffer.length);
-                    }
+            synchronized (mLock) {
+                if (session != generation) return;
+                short[] buffer = generateBuffer();
+                while (session == generation) {
+                    if (audioTrack.write(buffer, 0, buffer.length) <= 0) return;
                 }
             }
         }).start();

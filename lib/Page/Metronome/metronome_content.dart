@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:metronome/metronome.dart';
+import 'package:provider/provider.dart';
 
+import '../../ParamData/settings_model.dart';
 import '../../ParamData/notes.dart';
 import 'UI/metronome_visualizer.dart';
 import 'UI/metronome_display.dart';
@@ -28,8 +30,34 @@ class MetronomeContentState extends State<MetronomeContent>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   final metronome = Metronome();
   late double _currentQuarterBpm;
-  late String note;
-  late String intervalTime;
+  String get note => widget.note;
+  String get intervalTime => widget.interval;
+  // Native players allocate one PCM buffer for the whole bar. Avoid unbounded
+  // allocations for very long notes or a pasted custom time signature.
+  bool get _canPlay =>
+      _currentQuarterBpm.isFinite &&
+      _currentQuarterBpm > 0 &&
+      _currentQuarterBpm <= 60000 &&
+      60 * _currentBeats.toDouble() / _currentQuarterBpm <= 480;
+  Duration get _period => _canPlay
+      ? Duration(microseconds: (60000000 / _currentQuarterBpm).round())
+      : const Duration(milliseconds: 500);
+
+  // The platform player is a singleton. Keep init, playback and teardown in
+  // order even if a panel is closed and reopened while assets are loading.
+  static Future<void>? _pending;
+  void _enqueue(Future<void> Function() operation) {
+    final task = (_pending ?? Future<void>.value())
+        .then((_) => operation())
+        .catchError((Object error) {
+          debugPrint('Metronome: $error');
+        });
+    _pending = task;
+    task.whenComplete(() {
+      if (identical(_pending, task)) _pending = null;
+    });
+  }
+
   int vol = 100;
   bool isPlaying = false;
   bool _wasPlayingBeforePause = false;
@@ -53,18 +81,12 @@ class MetronomeContentState extends State<MetronomeContent>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    // ウィジェットのパラメータで初期化
-    note = widget.note;
-    intervalTime = widget.interval;
     _currentQuarterBpm = convertNoteDurationToBPM(widget.bpm, note);
-    if (_currentQuarterBpm <= 0) {
-      _currentQuarterBpm = 1;
-    }
 
     // アニメーション初期化
     _animationController = AnimationController(
       vsync: this,
-      duration: Duration(milliseconds: (60000 / _currentQuarterBpm).round()),
+      duration: _period,
       value: 0.5, // 初期位置を中央に設定
     );
     // 振り子の動き: -1.0 (左) <-> 1.0 (右)
@@ -82,49 +104,38 @@ class MetronomeContentState extends State<MetronomeContent>
   @override
   void didUpdateWidget(MetronomeContent oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.bpm != oldWidget.bpm || widget.note != oldWidget.note) {
-      note = widget.note;
-      intervalTime = widget.interval;
-      _currentQuarterBpm = convertNoteDurationToBPM(widget.bpm, note);
-      if (_currentQuarterBpm <= 0) {
-        _currentQuarterBpm = 1;
-      }
-
-      // アニメーション速度更新
-      _animationController.duration = Duration(
-        milliseconds: (60000 / _currentQuarterBpm).round(),
-      );
-      if (isPlaying) {
-        _animationController.repeat(reverse: true);
-        metronome.setBPM(_currentQuarterBpm.toInt());
-      } else {
-        metronome.setBPM(_currentQuarterBpm.toInt());
-      }
+    final bpm = convertNoteDurationToBPM(widget.bpm, note);
+    if (bpm == _currentQuarterBpm) return;
+    _currentQuarterBpm = bpm;
+    _animationController.duration = _period;
+    if (isPlaying && !_canPlay) {
+      stopMetronome();
+    } else if (isPlaying) {
+      _animationController.repeat(reverse: true);
+      _enqueue(() => metronome.setBPM(bpm));
     }
   }
 
   void _initMetronome() {
-    try {
-      metronome.init(
+    final initialBpm = _canPlay ? _currentQuarterBpm : 120.0;
+    _enqueue(
+      () => metronome.init(
         'assets/$weakTick', // 弱拍
         accentedPath: 'assets/$strongTick', // 強拍（1拍目）
-        bpm: _currentQuarterBpm.toInt(),
+        bpm: initialBpm,
         volume: vol,
         enableTickCallback: true, // 音源修正済みのため有効化
-        timeSignature: selectedBeatOption,
+        timeSignature: 4,
         sampleRate: 48000, // Assets (weak) に合わせて48000に変更
-      );
-      debugPrint('Metronome initialized successfully');
-    } catch (e) {
-      debugPrint('Metronome initialization failed: $e');
-    }
+      ),
+    );
   }
 
   @override
   void dispose() {
     // dispose must not schedule an animation or call setState.
-    metronome.stop();
-    metronome.destroy();
+    _enqueue(metronome.stop);
+    _enqueue(metronome.destroy);
     _isPlayingController.close();
     _animationController.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -175,27 +186,15 @@ class MetronomeContentState extends State<MetronomeContent>
   }
 
   void startMetronome() {
-    if (isPlaying) return;
-
-    debugPrint('Starting metronome...');
-    _currentQuarterBpm = convertNoteDurationToBPM(widget.bpm, note);
-    if (_currentQuarterBpm <= 0) {
-      _currentQuarterBpm = 1;
-    }
-
+    if (isPlaying || !_canPlay) return;
+    _animationController.duration = _period;
+    final bpm = _currentQuarterBpm;
     final beats = _currentBeats;
-    metronome.setBPM(_currentQuarterBpm.toInt());
-    metronome.setTimeSignature(beats);
-    debugPrint(
-      'Calling metronome.play() with BPM=${_currentQuarterBpm.toInt()}, beats=$beats',
-    );
-    metronome.play();
-    debugPrint('metronome.play() called');
-
-    // アニメーション開始 (Duration設定 -> Repeat)
-    _animationController.duration = Duration(
-      milliseconds: (60000 / _currentQuarterBpm).round(),
-    );
+    _enqueue(() async {
+      await metronome.setBPM(bpm);
+      await metronome.setTimeSignature(beats);
+      await metronome.play();
+    });
     _animationController.repeat(reverse: true);
 
     setState(() {
@@ -206,18 +205,15 @@ class MetronomeContentState extends State<MetronomeContent>
 
   void stopMetronome() {
     if (!isPlaying) return;
-    debugPrint('Stopping metronome...');
-    metronome.stop();
-    debugPrint('metronome.stop() called');
+    _enqueue(metronome.stop);
 
     _animationController.stop();
     // 現在のBPMに基づいて戻る時間を計算 (例: 4分音符の時間の半分)
     // 速いBPMなら速く、遅いBPMならゆっくり戻る
-    final returnDurationMs = (30000 / _currentQuarterBpm).round();
+    final returnDurationMs = (_period.inMilliseconds ~/ 2).clamp(1, 500);
 
     _animationController.animateTo(
       0.5,
-      // 極端に遅くならないように上限などを設けても良いが、まずはBPMに忠実に従う
       duration: Duration(milliseconds: returnDurationMs),
       curve: Curves.easeOut,
     );
@@ -264,10 +260,7 @@ class MetronomeContentState extends State<MetronomeContent>
                                   bpm: widget.bpm,
                                   note: note,
                                   intervalTime: intervalTime,
-                                  quarterNoteBpm: convertNoteDurationToBPM(
-                                    widget.bpm,
-                                    note,
-                                  ),
+                                  quarterNoteBpm: _currentQuarterBpm,
                                 ),
                               ],
                             ),
@@ -294,10 +287,7 @@ class MetronomeContentState extends State<MetronomeContent>
                             bpm: widget.bpm,
                             note: note,
                             intervalTime: intervalTime,
-                            quarterNoteBpm: convertNoteDurationToBPM(
-                              widget.bpm,
-                              note,
-                            ),
+                            quarterNoteBpm: _currentQuarterBpm,
                           ),
                           const SizedBox(height: 28),
                           _buildControls(),
@@ -323,9 +313,9 @@ class MetronomeContentState extends State<MetronomeContent>
         setState(() {
           vol = val;
         });
-        metronome.setVolume(vol);
+        _enqueue(() => metronome.setVolume(val));
       },
-      onToggle: toggleMetronome,
+      onToggle: _canPlay ? toggleMetronome : null,
       onBeatOptionChanged: (val) {
         setState(() {
           selectedBeatOption = val;
@@ -348,9 +338,10 @@ class MetronomeContentState extends State<MetronomeContent>
   }
 
   double convertNoteDurationToBPM(double bpm, String note) {
-    final noteData = findNoteData(note);
+    final settings = context.read<SettingsModel>();
+    final noteData = settings.findNoteData(note);
     // 4分音符基準でBPMを計算
-    final quarterNote = findNoteData('quarter_note');
+    final quarterNote = settings.findNoteData('quarter_note');
     return calculateNoteBPM(bpm, noteData, quarterNote);
   }
 

@@ -34,8 +34,11 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, re
+          import json, os, re
           from pathlib import Path
+          pinned = json.loads(Path('.fvmrc').read_text())['flutter']
+          if os.environ['FLUTTER_VERSION'] != pinned:
+              raise SystemExit(f'FLUTTER_VERSION must match .fvmrc ({pinned})')
           version = re.search(r'^version: ([0-9]+\.[0-9]+\.[0-9]+)\+', Path('pubspec.yaml').read_text(), re.M).group(1)
           if os.environ['RELEASE_VERSION'] != version:
               raise SystemExit(f'Release tag must match pubspec version {version}')
@@ -110,6 +113,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Ensure unzip is available for Flutter SDK extraction
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+          }
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2

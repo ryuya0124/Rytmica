@@ -80,13 +80,13 @@ class BpmInputSection extends StatelessWidget {
                 const SizedBox(width: 8),
                 _StepButton(
                   icon: Icons.remove_rounded,
-                  tooltip: '-${context.read<SettingsModel>().deltaValue}',
+                  tooltip: '-${context.watch<SettingsModel>().deltaValue}',
                   onPressed: () => _changeValue(context, -1),
                 ),
                 const SizedBox(width: 6),
                 _StepButton(
                   icon: Icons.add_rounded,
-                  tooltip: '+${context.read<SettingsModel>().deltaValue}',
+                  tooltip: '+${context.watch<SettingsModel>().deltaValue}',
                   onPressed: () => _changeValue(context, 1),
                   emphasized: true,
                 ),
@@ -101,9 +101,29 @@ class BpmInputSection extends StatelessWidget {
   void _changeValue(BuildContext context, int direction) {
     final settings = context.read<SettingsModel>();
     final current = double.tryParse(bpmController.text) ?? 0;
-    bpmController.text = (current + settings.deltaValue * direction)
+    if (!current.isFinite) return;
+    // Keep fractional steps even when the result cards show whole numbers.
+    int digits(double n) {
+      final parts = n.toString().split('e');
+      final exponent = parts.length == 2 ? int.parse(parts.last) : 0;
+      final mantissa = parts.first;
+      final dot = mantissa.indexOf('.');
+      final fraction = dot < 0 || mantissa.endsWith('.0')
+          ? 0
+          : mantissa.length - dot - 1;
+      return (fraction - exponent).clamp(0, SettingsModel.maxDecimals);
+    }
+
+    final precision = [
+      settings.numDecimal,
+      digits(current),
+      digits(settings.deltaValue),
+    ].reduce((a, b) => a > b ? a : b);
+    final next = current + settings.deltaValue * direction;
+    if (!next.isFinite) return;
+    bpmController.text = next
         .clamp(0, double.infinity)
-        .toStringAsFixed(settings.numDecimal);
+        .toStringAsFixed(precision);
     bpmController.selection = TextSelection.collapsed(
       offset: bpmController.text.length,
     );

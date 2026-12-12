@@ -4,11 +4,11 @@ class NoteData {
   final double note; // 元のノートの比率
   final bool dotted; // ドット付きかどうか
 
-  NoteData(this.name, this.note, this.dotted);
+  const NoteData(this.name, this.note, this.dotted);
 }
 
 // データ: 各ノートの定義
-final List<NoteData> notes = [
+const List<NoteData> notes = [
   NoteData('maxima', 1 / 8, false),
   NoteData('longa', 1 / 4, false),
   NoteData('double_whole_note', 1 / 2, false),
@@ -28,14 +28,6 @@ final List<NoteData> notes = [
   NoteData('oneBeatSextuplet', 24, false),
   NoteData('thirty_second_note', 32, false),
 ];
-
-/// 該当するノートを検索する関数
-NoteData findNoteData(String name) {
-  return notes.firstWhere(
-    (n) => n.name == name,
-    orElse: () => NoteData('default', 4, false), // デフォルト値
-  );
-}
 
 /// ノートをn分音符に換算した場合のBPMを計算する関数
 /// [bpm] 元のBPM
@@ -83,14 +75,4 @@ double calculateNoteFrequency(
   } else {
     return bpm / (unit / note);
   }
-}
-
-/// Noteリストに音符を追加
-void registerNoteData(String name, double value, bool isDotted) {
-  notes.add(NoteData(name, value, isDotted));
-}
-
-/// Noteリストから音符を削除
-void removeNoteData(String name) {
-  notes.removeWhere((note) => note.name == name);
 }

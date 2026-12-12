@@ -29,26 +29,47 @@ class SettingsModel extends ChangeNotifier {
   // カスタムノートのリストを保持
   List<NoteData> customNotes = [];
 
-  Map<String, bool> enabledNotes = {
-    'maxima': true,
-    'longa': true,
-    'double_whole_note': true,
-    'whole_note': true,
-    'dotted_half_note': true,
-    'half_note': true,
-    'fourBeatsThreeConsecutive': true,
-    'dotted_quarter_note': true,
-    'quarter_note': true,
-    'dotted_eighth_note': true,
-    'twoBeatsTriplet': true,
-    'eighth_note': true,
-    'dotted_sixteenth_note': true,
-    'oneBeatTriplet': true,
-    'sixteenth_note': true,
-    'oneBeatQuintuplet': true,
-    'oneBeatSextuplet': true,
-    'thirty_second_note': true,
-  };
+  List<NoteData> get allNotes => [...notes, ...customNotes];
+
+  NoteData findNoteData(String name) => allNotes.firstWhere(
+    (note) => note.name == name,
+    orElse: () => notes.firstWhere((note) => note.name == 'quarter_note'),
+  );
+
+  String _uniqueName(String name) {
+    var candidate = name;
+    var suffix = 2;
+    while (enabledNotes.containsKey(candidate)) {
+      candidate = '$name ($suffix)';
+      suffix++;
+    }
+    return candidate;
+  }
+
+  Map<String, bool> enabledNotes = {for (final note in notes) note.name: true};
+
+  static const maxDecimals = 20; // toStringAsFixed の上限
+
+  String formatNoteDuration(double bpm, NoteData note) {
+    final ms = calculateNoteLength(
+      60000 / bpm,
+      note.note,
+      isDotted: note.dotted,
+    );
+    final unit = selectedUnit == 'auto'
+        ? (ms >= 1000
+              ? 's'
+              : ms >= 1
+              ? 'ms'
+              : 'µs')
+        : selectedUnit;
+    final value = switch (unit) {
+      's' => ms / 1000,
+      'µs' => ms * 1000,
+      _ => ms,
+    };
+    return '${value.toStringAsFixed(numDecimal)} $unit';
+  }
 
   SettingsModel();
 
@@ -169,15 +190,37 @@ class SettingsModel extends ChangeNotifier {
       'customNoteDotted',
     );
 
-    if (customNoteNames != null &&
-        customNoteValues != null &&
-        customNoteDotted != null) {
-      customNotes = [];
-      for (int i = 0; i < customNoteNames.length; i++) {
-        final double noteValue = double.tryParse(customNoteValues[i]) ?? 4;
-        final bool noteDotted = stringToBool(customNoteDotted[i]);
-        customNotes.add(NoteData(customNoteNames[i], noteValue, noteDotted));
-        registerNoteData(customNoteNames[i], noteValue, noteDotted);
+    final keys = prefs.getStringList('enabledNotesKeys') ?? [];
+    final values = prefs.getStringList('enabledNotesValues') ?? [];
+    final visibility = {
+      for (var i = 0; i < keys.length && i < values.length; i++)
+        keys[i]: values[i] == 'true',
+    };
+    enabledNotes = {
+      for (final note in notes) note.name: visibility[note.name] ?? true,
+    };
+    customNotes = [];
+    if (customNoteNames != null && customNoteValues != null) {
+      for (
+        var i = 0;
+        i < customNoteNames.length && i < customNoteValues.length;
+        i++
+      ) {
+        final value = double.tryParse(customNoteValues[i]);
+        final original = customNoteNames[i];
+        if (original.trim().isEmpty ||
+            value == null ||
+            !value.isFinite ||
+            value <= 0) {
+          continue;
+        }
+        final name = _uniqueName(original.trim());
+        final dotted =
+            customNoteDotted != null &&
+            i < customNoteDotted.length &&
+            customNoteDotted[i] == 'true';
+        customNotes.add(NoteData(name, value, dotted));
+        enabledNotes[name] = visibility[original] ?? true;
       }
     }
 
@@ -186,22 +229,12 @@ class SettingsModel extends ChangeNotifier {
 
     selectedTimeScale = prefs.getString('selectedTimeScale') ?? '1s';
 
-    // 音符の状態を読み込む
-    final List<String>? noteKeys = prefs.getStringList('enabledNotesKeys');
-    final List<String>? noteValues = prefs.getStringList('enabledNotesValues');
-
-    if (noteKeys != null && noteValues != null) {
-      enabledNotes = {};
-      for (int i = 0; i < noteKeys.length; i++) {
-        enabledNotes[noteKeys[i]] = noteValues[i] == 'true';
-      }
-    }
-
     //小数の桁数を読み込む
-    numDecimal = prefs.getInt('numDecimal') ?? 2;
+    numDecimal = (prefs.getInt('numDecimal') ?? 2).clamp(0, maxDecimals);
 
     //+-ボタンの増減値
-    deltaValue = prefs.getDouble('deltaValue') ?? 1;
+    final step = prefs.getDouble('deltaValue') ?? 1.0;
+    deltaValue = step.isFinite && step > 0 ? step : 1;
 
     //Material You
     if (isDynamicColorAvailable) {
@@ -246,13 +279,14 @@ class SettingsModel extends ChangeNotifier {
 
   // 小数の桁数の変更
   void setNumDecimal(int num) {
-    numDecimal = num;
+    numDecimal = num.clamp(0, maxDecimals);
     _saveSettings(); // 設定を保存
     notifyListeners();
   }
 
   // +/-ボタンの増減値変更
   void setDeltaValue(double num) {
+    if (!num.isFinite || num <= 0) return;
     deltaValue = num;
     _saveSettings(); // 設定を保存
     notifyListeners();
@@ -281,18 +315,20 @@ class SettingsModel extends ChangeNotifier {
 
   // カスタムノートの追加
   void addCustomNote(String name, double value, [bool dotted = false]) {
-    customNotes.add(NoteData(name, value, dotted)); // カスタムノートを追加
-    enabledNotes[name] = true; // enabledNotesに登録し、デフォルトでtrueに設定
-    registerNoteData(name, value, dotted);
+    if (name.trim().isEmpty || !value.isFinite || value <= 0) return;
+    final key = _uniqueName(name.trim());
+    customNotes.add(NoteData(key, value, dotted));
+    enabledNotes[key] = true;
     _saveSettings(); // 保存
     notifyListeners();
   }
 
   // カスタムノートの削除
   void removeCustomNote(String noteName) {
-    customNotes.removeWhere((note) => note.name == noteName); // カスタムノートリストから削除
-    enabledNotes.remove(noteName); // enabledNotesからも削除
-    removeNoteData(noteName);
+    final index = customNotes.indexWhere((note) => note.name == noteName);
+    if (index < 0) return;
+    customNotes.removeAt(index);
+    enabledNotes.remove(noteName);
     _saveSettings(); // 保存
     notifyListeners();
   }
@@ -348,6 +384,7 @@ class SettingsModel extends ChangeNotifier {
     for (int i = 0; i < customJudgmentPresets.length; i++) {
       if (customJudgmentPresets[i].id == presetId) {
         customJudgmentPresets[i] = customJudgmentPresets[i].copyWith(
+          game: game.trim(),
           label: label.trim(),
           earlyMs: earlyMs,
           lateMs: lateMs,
@@ -356,16 +393,6 @@ class SettingsModel extends ChangeNotifier {
         notifyListeners();
         break;
       }
-    }
-  }
-
-  bool stringToBool(String input) {
-    if (input.toLowerCase() == 'true') {
-      return true;
-    } else if (input.toLowerCase() == 'false') {
-      return false;
-    } else {
-      throw ArgumentError('Invalid boolean string: $input');
     }
   }
 }

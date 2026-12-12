@@ -45,4 +45,23 @@ void main() {
         (calls.last.arguments as Map<Object?, Object?>)['manageAudioSession'],
         isFalse);
   });
+
+  test('method channel preserves fractional BPM and reads integer values',
+      () async {
+    final platform = MethodChannelMetronome();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    num tempo = 120;
+    messenger.setMockMethodCallHandler(platform.methodChannel, (call) async {
+      if (call.method == 'setBPM') {
+        tempo = call.arguments['bpm'] as double;
+      }
+      return call.method == 'getBPM' ? tempo : null;
+    });
+    addTearDown(
+        () => messenger.setMockMethodCallHandler(platform.methodChannel, null));
+    expect(await platform.getBPM(), 120.0);
+    await platform.setBPM(120.75);
+    expect(await platform.getBPM(), 120.75);
+  });
 }

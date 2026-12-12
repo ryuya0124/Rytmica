@@ -1,1 +1,5 @@
-Updated the libraries that power the interface and platform integration.
+• The metronome now plays fractional BPM values accurately. Changing the tempo during playback updates both the sound and the display.
+• Changing time units or decimal places updates results without having to re-enter the BPM.
+• You can now delete notes with the same name one at a time.
+• Changes to game names in custom timing presets are now saved.
+• Fixed settings that could prevent the settings screen from opening or reverse the BPM buttons.

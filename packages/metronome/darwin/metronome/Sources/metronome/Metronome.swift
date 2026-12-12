@@ -9,7 +9,7 @@ class Metronome {
     //
     private var audioFileMain: AVAudioFile
     private var audioFileAccented: AVAudioFile
-    public var audioBpm: Int = 120
+    public var audioBpm: Double = 120
     public var audioVolume: Float = 0.5
     public var audioTimeSignature: Int = 0
 
@@ -20,7 +20,7 @@ class Metronome {
     init(
         mainFileBytes: Data,
         accentedFileBytes: Data,
-        bpm: Int,
+        bpm: Double,
         timeSignature: Int = 0,
         volume: Float,
         sampleRate: Int,
@@ -105,15 +105,12 @@ class Metronome {
     func stop() {
         // Stop the beat callback before operating on the player node.
         stopBeatTimer()
-        if audioBuffer != nil {
-            audioBuffer?.frameLength = 0
-            self.audioPlayerNode.scheduleBuffer(audioBuffer!, at: nil, options: .interruptsAtLoop, completionHandler: nil)
-        }
         audioPlayerNode.stop()
+        audioBuffer = nil
     }
     
     /// Set the BPM of the metronome.
-    func setBPM(bpm: Int) {
+    func setBPM(bpm: Double) {
         if audioBpm != bpm {
             audioBpm = bpm
             if isPlaying {
@@ -219,8 +216,7 @@ class Metronome {
         audioFileMain.framePosition = 0
         audioFileAccented.framePosition = 0
 
-        let beatLength = AVAudioFrameCount(Double(self.sampleRate) * 60 / Double(self.audioBpm))
-        // let beatLength = AVAudioFrameCount(audioFileMain.processingFormat.sampleRate * 60 / Double(self.audioBpm))
+        let beatLength = AVAudioFrameCount((Double(self.sampleRate) * 60 / audioBpm).rounded())
         let bufferMainClick = AVAudioPCMBuffer(pcmFormat: audioFileMain.processingFormat, frameCapacity: beatLength)!
         try! audioFileMain.read(into: bufferMainClick)
         bufferMainClick.frameLength = beatLength
@@ -273,7 +269,7 @@ class Metronome {
     
     private func startBeatTimer() {
         if self.eventTick == nil {return}
-        let beatDuration = 60.0 / Double(audioBpm)
+        let beatDuration = (Double(sampleRate) * 60 / audioBpm).rounded() / Double(sampleRate)
         let startUptime = DispatchTime.now().uptimeNanoseconds
         timer?.cancel()
         timer = DispatchSource.makeTimerSource(queue: timerQueue)

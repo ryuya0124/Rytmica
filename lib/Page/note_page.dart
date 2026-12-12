@@ -30,31 +30,24 @@ class NotePage extends StatefulWidget {
 class NotePageState extends State<NotePage> {
   late TextEditingController bpmController;
   late FocusNode bpmFocusNode;
-  late String selectedTimeScale;
   late StreamController<List<Map<String, String>>> _notesStreamController;
   //単位選択
   List<String> units = ['1s', '100ms', '10ms'];
-
-  void _handleUnitChange(String newUnit) {
-    setState(() {
-      selectedTimeScale = newUnit;
-    });
-    context.read<SettingsModel>().setTimeScale(newUnit);
-    _calculateNotes();
-  }
 
   @override
   void initState() {
     super.initState();
     bpmController = widget.bpmController;
     bpmFocusNode = widget.bpmFocusNode;
-    selectedTimeScale = context.read<SettingsModel>().selectedTimeScale;
     bpmController.addListener(_calculateNotes);
     _notesStreamController = StreamController<List<Map<String, String>>>();
+  }
 
-    // 初期計算をトリガー
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _calculateNotes();
+      if (mounted) _calculateNotes();
     });
   }
 
@@ -142,9 +135,9 @@ class NotePageState extends State<NotePage> {
     return UnitSwitchSection(
       label: AppLocalizations.of(context)!.timescale,
       icon: Icons.timelapse_rounded,
-      selectedUnit: selectedTimeScale,
+      selectedUnit: context.watch<SettingsModel>().selectedTimeScale,
       units: units,
-      onChanged: _handleUnitChange,
+      onChanged: context.read<SettingsModel>().setTimeScale,
     );
   }
 
@@ -302,11 +295,13 @@ class NotePageState extends State<NotePage> {
     }
 
     final bpm = double.tryParse(bpmInput);
-    if (bpm == null || bpm <= 0) {
+    if (bpm == null || !bpm.isFinite || bpm <= 0) {
       _notesStreamController.sink.add([]);
       return;
     }
 
+    final settings = context.read<SettingsModel>();
+    final selectedTimeScale = settings.selectedTimeScale;
     final conversionFactor = selectedTimeScale == '1s'
         ? 60.0 // 1秒の場合は60
         : selectedTimeScale == '100ms'
@@ -317,7 +312,7 @@ class NotePageState extends State<NotePage> {
               60 // 1µs
         : 60.0; // その他の場合は60.0
 
-    final notesList = notes.map((note) {
+    final notesList = settings.allNotes.map((note) {
       // ノートの間隔を計算
       final noteLength = calculateNoteFrequency(
         bpm,

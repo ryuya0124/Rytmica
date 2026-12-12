@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:musical_note_calculator/l10n/app_localizations.dart';
+import 'package:provider/provider.dart';
 
-import '../../../ParamData/notes.dart';
+import '../../../ParamData/settings_model.dart';
 
 class MetronomeControls extends StatelessWidget {
   final int vol;
@@ -11,7 +12,7 @@ class MetronomeControls extends StatelessWidget {
   final String note;
   final List<int> beatOptions;
   final ValueChanged<int> onVolumeChanged;
-  final VoidCallback onToggle;
+  final VoidCallback? onToggle;
   final ValueChanged<int> onBeatOptionChanged;
   final ValueChanged<int> onCustomBeatsChanged;
 
@@ -90,6 +91,11 @@ class MetronomeControls extends StatelessWidget {
           const SizedBox(height: 8),
           _buildVolumeBar(context),
           const SizedBox(height: 24),
+          if (onToggle == null)
+            Text(
+              localizations.invalid_BPM_or_Note_Type,
+              style: TextStyle(color: colorScheme.error),
+            ),
           _buildToggleButton(context),
         ],
       ),
@@ -100,8 +106,10 @@ class MetronomeControls extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final localizations = AppLocalizations.of(context)!;
 
-    final noteData = findNoteData(note);
-    final int baseDenom = noteData.note.toInt();
+    final noteData = context.watch<SettingsModel>().findNoteData(note);
+    String denominator(double value) =>
+        value.toString().replaceFirst(RegExp(r'\.0$'), '');
+    final baseDenom = denominator(noteData.note);
     final bool isDottedNote = noteData.dotted;
 
     String formatBeatLabel(int beats) {
@@ -109,7 +117,7 @@ class MetronomeControls extends StatelessWidget {
         return '$beats/$baseDenom';
       } else {
         final int top = beats * 3;
-        final int bottom = baseDenom * 2;
+        final bottom = denominator(noteData.note * 2);
         return '$top/$bottom';
       }
     }

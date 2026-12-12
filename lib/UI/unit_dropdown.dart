@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 /// セグメントボタンスタイルの単位選択ウィジェット
-class UnitDropdown extends StatefulWidget {
+class UnitDropdown extends StatelessWidget {
   final String selectedUnit;
   final List<String> units;
   final ValueChanged<String> onChanged;
@@ -14,24 +14,11 @@ class UnitDropdown extends StatefulWidget {
   });
 
   @override
-  UnitDropdownState createState() => UnitDropdownState();
-}
-
-class UnitDropdownState extends State<UnitDropdown> {
-  late String _currentSelectedUnit;
-
-  @override
-  void initState() {
-    super.initState();
-    _currentSelectedUnit = widget.selectedUnit;
-  }
-
-  @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return SegmentedButton<String>(
-      segments: widget.units.map((unit) {
+      segments: units.map((unit) {
         return ButtonSegment<String>(
           value: unit,
           label: Text(
@@ -43,13 +30,8 @@ class UnitDropdownState extends State<UnitDropdown> {
           ),
         );
       }).toList(),
-      selected: {_currentSelectedUnit},
-      onSelectionChanged: (Set<String> newSelection) {
-        setState(() {
-          _currentSelectedUnit = newSelection.first;
-        });
-        widget.onChanged(newSelection.first);
-      },
+      selected: {selectedUnit},
+      onSelectionChanged: (selection) => onChanged(selection.first),
       style: ButtonStyle(
         minimumSize: WidgetStateProperty.all(const Size(40, 40)),
         backgroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
