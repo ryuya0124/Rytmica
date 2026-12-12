@@ -55,6 +55,13 @@ Save-Report before @{
     published = (Submission-Summary $published); pending = (Submission-Summary $pending)
 }
 if ($Mode -eq 'inspect') { exit 0 }
+$releaseNotes = @{}
+foreach ($locale in @('ja', 'en-US')) {
+    $path = Join-Path $PSScriptRoot "../fastlane/app-store/macos/metadata/$locale/release_notes.txt"
+    $notes = Get-Content -LiteralPath $path -Raw -Encoding utf8
+    if ([string]::IsNullOrWhiteSpace($notes)) { throw "Missing release notes for $locale" }
+    $releaseNotes[$locale] = $notes.Trim()
+}
 if (!$published) { throw 'First publication must be completed in Partner Center' }
 if ($pending) {
     if (!$ReplaceSubmissionId -or $pending.id -ne $ReplaceSubmissionId) {
@@ -116,11 +123,8 @@ if (!($staged.applicationPackages | Where-Object { $_.fileName -eq 'Rytmica.msix
     throw 'Staged package is missing'
 }
 foreach ($listing in $staged.listings.PSObject.Properties) {
-    $listing.Value.baseListing.releaseNotes = if ($listing.Name -like 'ja*') {
-        'ライブラリを更新し、メトロノームの音声出力切替時の安定性を改善しました。'
-    } else {
-        'Updated libraries and improved metronome stability when switching audio outputs.'
-    }
+    $locale = if ($listing.Name -like 'ja*') { 'ja' } else { 'en-US' }
+    $listing.Value.baseListing.releaseNotes = $releaseNotes[$locale]
 }
 $null = Invoke-RestMethod -Method Put -Headers $headers -Uri "$apiRoot/submissions/$submissionId" -ContentType 'application/json' -Body ($staged | ConvertTo-Json -Depth 100 -Compress)
 Save-Report staged @{
