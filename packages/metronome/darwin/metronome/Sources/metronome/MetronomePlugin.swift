@@ -33,43 +33,43 @@ public class MetronomePlugin: NSObject, FlutterPlugin {
           switch call.method {
               case "init":
                   metronomeInit(attributes: attributes)
-                break;
+                  result(nil)
               case "play":
                   metronome?.play()
-                break;
+                  result(nil)
               case "pause":
                   metronome?.pause()
-                break;
+                  result(nil)
               case "stop":
                   metronome?.stop()
-                break;
+                  result(nil)
               case "getVolume":
                   result(metronome?.getVolume)
                 break;
               case "setVolume":
                   setVolume(attributes: attributes)
-                break;
+                  result(nil)
               case "isPlaying":
                   result(metronome?.isPlaying)
                 break;
               case "setBPM":
                   setBPM(attributes: attributes)
-                break;
+                  result(nil)
               case "getBPM":
                   result(metronome?.audioBpm)
                 break;
               case "setTimeSignature":
                   setTimeSignature(attributes: attributes)
-                break;
+                  result(nil)
               case "getTimeSignature":
                   result(metronome?.audioTimeSignature)
                 break;
               case "setAudioFile":
                   setAudioFile(attributes: attributes)
-                break;
+                  result(nil)
               case "destroy":
                   metronome?.destroy()
-                break;
+                  result(nil)
               default:
                   result("unkown")
                 break;
@@ -81,7 +81,7 @@ public class MetronomePlugin: NSObject, FlutterPlugin {
     }
     private func setBPM( attributes:NSDictionary?) {
         if metronome != nil {
-            let bpm: Int = (attributes?["bpm"] as? Int) ?? 120
+            let bpm = (attributes?["bpm"] as? NSNumber)?.doubleValue ?? 120
             metronome?.setBPM(bpm: bpm)
         }
     }
@@ -99,7 +99,7 @@ public class MetronomePlugin: NSObject, FlutterPlugin {
         
         let enableTickCallback: Bool = (attributes?["enableTickCallback"] as? Bool) ?? true
         let timeSignature: Int = (attributes?["timeSignature"] as? Int) ?? 0
-        let bpm: Int = (attributes?["bpm"] as? Int) ?? 120
+        let bpm = (attributes?["bpm"] as? NSNumber)?.doubleValue ?? 120
         let volume: Float = (attributes?["volume"] as? Float) ?? 0.5
         let sampleRate: Int = (attributes?["sampleRate"] as? Int) ?? 44100
         // 默认保持插件原有行为；宿主已统一管理音频会话时可显式关闭。

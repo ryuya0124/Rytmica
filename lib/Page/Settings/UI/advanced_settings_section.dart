@@ -15,11 +15,9 @@ class AdvancedSettingsSection extends StatefulWidget {
 }
 
 class _AdvancedSettingsSectionState extends State<AdvancedSettingsSection> {
-  late int decimalValue;
   late TextEditingController decimalsController;
   final FocusNode decimalsFocusNode = FocusNode();
 
-  late double deltaValue;
   late TextEditingController deltaValueController;
   final FocusNode deltaValueFocusNode = FocusNode();
 
@@ -27,15 +25,22 @@ class _AdvancedSettingsSectionState extends State<AdvancedSettingsSection> {
   void initState() {
     super.initState();
     final settingsModel = context.read<SettingsModel>();
-    decimalValue = settingsModel.numDecimal;
     decimalsController = TextEditingController(
-      text: decimalValue.toStringAsFixed(0),
+      text: settingsModel.numDecimal.toString(),
     );
-
-    deltaValue = settingsModel.deltaValue;
     deltaValueController = TextEditingController(
-      text: deltaValue.toStringAsFixed(settingsModel.numDecimal),
+      text: settingsModel.deltaValue.toString(),
     );
+    decimalsFocusNode.addListener(() {
+      if (!decimalsFocusNode.hasFocus) {
+        decimalsController.text = settingsModel.numDecimal.toString();
+      }
+    });
+    deltaValueFocusNode.addListener(() {
+      if (!deltaValueFocusNode.hasFocus) {
+        deltaValueController.text = settingsModel.deltaValue.toString();
+      }
+    });
   }
 
   @override
@@ -50,6 +55,17 @@ class _AdvancedSettingsSectionState extends State<AdvancedSettingsSection> {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context)!;
+    final settings = context.read<SettingsModel>();
+    void changeDecimals(int value) {
+      settings.setNumDecimal(value);
+      decimalsController.text = settings.numDecimal.toString();
+    }
+
+    void changeStep(double value) {
+      settings.setDeltaValue(value);
+      deltaValueController.text = settings.deltaValue.toString();
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -60,32 +76,19 @@ class _AdvancedSettingsSectionState extends State<AdvancedSettingsSection> {
             controller: decimalsController,
             focusNode: decimalsFocusNode,
             titleText: '',
-            onChanged: (value) {
-              setState(() {
-                decimalValue = int.tryParse(value) ?? 0;
-              });
-              if (decimalValue < 1000 && decimalValue >= 0) {
-                context.read<SettingsModel>().setNumDecimal(decimalValue);
+            onChanged: (text) {
+              if (text.isEmpty) return;
+              final value = int.tryParse(text);
+              if (value == null ||
+                  value < 0 ||
+                  value > SettingsModel.maxDecimals) {
+                changeDecimals(value ?? settings.numDecimal);
+              } else {
+                settings.setNumDecimal(value);
               }
             },
-            onIncrement: () {
-              setState(() {
-                if (decimalValue < 1000) {
-                  decimalValue++;
-                  decimalsController.text = decimalValue.toString();
-                }
-              });
-              context.read<SettingsModel>().setNumDecimal(decimalValue);
-            },
-            onDecrement: () {
-              setState(() {
-                if (decimalValue > 0) {
-                  decimalValue--;
-                  decimalsController.text = decimalValue.toString();
-                }
-              });
-              context.read<SettingsModel>().setNumDecimal(decimalValue);
-            },
+            onIncrement: () => changeDecimals(settings.numDecimal + 1),
+            onDecrement: () => changeDecimals(settings.numDecimal - 1),
           ),
         ),
         // 増減値セクション
@@ -95,28 +98,13 @@ class _AdvancedSettingsSectionState extends State<AdvancedSettingsSection> {
             controller: deltaValueController,
             focusNode: deltaValueFocusNode,
             titleText: '',
-            onChanged: (value) {
-              setState(() {
-                deltaValue = double.tryParse(value) ?? 1;
-              });
-              context.read<SettingsModel>().setDeltaValue(deltaValue);
+            decimal: true,
+            onChanged: (text) {
+              final value = double.tryParse(text);
+              if (value != null) settings.setDeltaValue(value);
             },
-            onIncrement: () {
-              setState(() {
-                deltaValue++;
-                deltaValueController.text = deltaValue.toString();
-              });
-              context.read<SettingsModel>().setDeltaValue(deltaValue);
-            },
-            onDecrement: () {
-              setState(() {
-                if (deltaValue > 0) {
-                  deltaValue--;
-                  deltaValueController.text = deltaValue.toString();
-                }
-              });
-              context.read<SettingsModel>().setDeltaValue(deltaValue);
-            },
+            onIncrement: () => changeStep(settings.deltaValue + 1),
+            onDecrement: () => changeStep(settings.deltaValue - 1),
           ),
         ),
       ],

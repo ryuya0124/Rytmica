@@ -26,13 +26,13 @@ public:
 public:
     Metronome(HWND window, const std::vector<uint8_t> &mainFileBytes,
               const std::vector<uint8_t> &accentedFileBytes,
-              int bpm, int timeSignature, double volume, int sampleRate);
+              double bpm, int timeSignature, double volume, int sampleRate);
     ~Metronome();
 
     void Play();
     void Pause();
     void Stop();
-    void SetBPM(int bpm);
+    void SetBPM(double bpm);
     void SetTimeSignature(int timeSignature);
     void SetVolume(double volume);
     void SetAudioFile(const std::vector<uint8_t> &mainFileBytes, const std::vector<uint8_t> &accentedSound);
@@ -41,7 +41,7 @@ public:
     void Destroy();
     void ProcessBuffer(WAVEHDR *hdr);
     int Metronome::GetVolume() const;
-    int audioBpm = 120;
+    double audioBpm = 120;
     int audioTimeSignature = 4;
 
 private:

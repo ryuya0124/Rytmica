@@ -29,7 +29,7 @@ class MethodChannelMetronome extends MetronomePlatform {
   Future<void> init(
     String mainPath, {
     String accentedPath = '',
-    int bpm = 120,
+    double bpm = 120,
     int volume = 50,
     bool enableTickCallback = false,
     int timeSignature = 4,
@@ -42,7 +42,7 @@ class MethodChannelMetronome extends MetronomePlatform {
     if (volume > 100 || volume < 0) {
       throw Exception('Volume must be between 0 and 100');
     }
-    if (bpm <= 0) {
+    if (!bpm.isFinite || bpm <= 0) {
       throw Exception('BPM must be greater than 0');
     }
     if (timeSignature < 0) {
@@ -108,8 +108,8 @@ class MethodChannelMetronome extends MetronomePlatform {
   }
 
   @override
-  Future<void> setBPM(int bpm) async {
-    if (bpm <= 0) {
+  Future<void> setBPM(double bpm) async {
+    if (!bpm.isFinite || bpm <= 0) {
       throw Exception('BPM must be greater than 0');
     }
     try {
@@ -124,9 +124,9 @@ class MethodChannelMetronome extends MetronomePlatform {
   }
 
   @override
-  Future<int?> getBPM() async {
+  Future<double?> getBPM() async {
     try {
-      return await methodChannel.invokeMethod<int>('getBPM');
+      return (await methodChannel.invokeMethod<num>('getBPM'))?.toDouble();
     } catch (e) {
       if (kDebugMode) {
         print(e);

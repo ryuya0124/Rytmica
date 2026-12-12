@@ -4,6 +4,7 @@ class NumericInputColumnWidget extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final String titleText;
+  final bool decimal;
   final Function(String) onChanged;
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
@@ -13,6 +14,7 @@ class NumericInputColumnWidget extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.titleText,
+    this.decimal = false,
     required this.onChanged,
     required this.onIncrement,
     required this.onDecrement,
@@ -53,7 +55,9 @@ class NumericInputColumnWidget extends StatelessWidget {
                   child: TextField(
                     controller: controller,
                     focusNode: focusNode,
-                    keyboardType: TextInputType.number,
+                    keyboardType: TextInputType.numberWithOptions(
+                      decimal: decimal,
+                    ),
                     onChanged: onChanged,
                     textAlign: TextAlign.center,
                     decoration: InputDecoration(

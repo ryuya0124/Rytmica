@@ -11,7 +11,6 @@ class MetronomeWeb extends MetronomePlatform {
     MetronomePlatform.instance = MetronomeWeb();
   }
 
-  final StreamController<int> _tickController = StreamController<int>();
   static const int sampleSize = 16;
   static const int channels = 1;
 
@@ -21,13 +20,13 @@ class MetronomeWeb extends MetronomePlatform {
   web.AudioBuffer? _accentedSoundBuffer;
   web.AudioBuffer? _mainSoundBufferTemp;
   web.AudioBuffer? _accentedSoundBufferTemp;
-  web.AudioBufferSourceNode? _currentSource;
+  final _sources = <web.AudioBufferSourceNode>{};
   web.ScriptProcessorNode? _scriptNode;
   web.GainNode? gainNode;
   //
   bool _isPlaying = false;
   int _currentTick = 0;
-  int _bpm = 120;
+  double _bpm = 120;
   int _timeSignature = 4;
   double _volume = 1.0;
   bool _enableTickCallback = false;
@@ -42,13 +41,14 @@ class MetronomeWeb extends MetronomePlatform {
   Future<void> init(
     String mainPath, {
     String accentedPath = '',
-    int bpm = 120,
+    double bpm = 120,
     int volume = 50,
     bool enableTickCallback = false,
     int timeSignature = 4,
     int sampleRate = 44100,
     bool manageAudioSession = true,
   }) async {
+    _bpm = bpm;
     _sampleRate = sampleRate;
     _audioContext = web.AudioContext(
       web.AudioContextOptions(
@@ -63,7 +63,6 @@ class MetronomeWeb extends MetronomePlatform {
     } else {
       _accentedSoundBuffer = await _bytesToAudioBuffer(accentedPath);
     }
-    _bpm = bpm;
     _timeSignature = timeSignature;
     _volume = volume / 100;
     _enableTickCallback = enableTickCallback;
@@ -81,8 +80,10 @@ class MetronomeWeb extends MetronomePlatform {
   Future<void> pause() async {
     stopScheduler();
     _isPlaying = false;
-    _currentSource?.stop();
-    _currentSource = null;
+    for (final source in _sources) {
+      source.stop();
+    }
+    _sources.clear();
     _scriptNode?.disconnect();
     _scriptNode = null;
   }
@@ -114,7 +115,7 @@ class MetronomeWeb extends MetronomePlatform {
   }
 
   @override
-  Future<int?> getBPM() async {
+  Future<double?> getBPM() async {
     return _bpm;
   }
 
@@ -124,10 +125,14 @@ class MetronomeWeb extends MetronomePlatform {
   }
 
   @override
-  Future<void> setBPM(int bpm) async {
-    if (bpm != _bpm) {
-      _bpm = bpm;
+  Future<void> setBPM(double bpm) async {
+    if (bpm == _bpm || !bpm.isFinite || bpm <= 0) return;
+    if (_isPlaying) {
+      final now = _audioContext!.currentTime;
+      final remaining = (_nextBeatTime - now) * _bpm / 60;
+      _nextBeatTime = now + remaining.clamp(0, 1) * 60 / bpm;
     }
+    _bpm = bpm;
   }
 
   @override
@@ -153,7 +158,8 @@ class MetronomeWeb extends MetronomePlatform {
   @override
   Future<void> destroy() async {
     await stop();
-    _tickController.close();
+    await _audioContext?.close().toDart;
+    _audioContext = null;
     _mainSoundBuffer = null;
     _accentedSoundBuffer = null;
   }
@@ -184,8 +190,12 @@ class MetronomeWeb extends MetronomePlatform {
     gainNode.gain.value = _volume;
     source.connect(gainNode);
     gainNode.connect(_audioContext!.destination);
+    final tick = _currentTick;
+    _currentTick = (_currentTick + 1) % _timeSignature;
+    _sources.add(source);
     source.start(time);
     source.onEnded.listen((_) {
+      if (!_sources.remove(source)) return;
       if (_mainSoundBufferTemp != null) {
         _mainSoundBuffer = _mainSoundBufferTemp;
         _mainSoundBufferTemp = null;
@@ -195,9 +205,8 @@ class MetronomeWeb extends MetronomePlatform {
         _accentedSoundBufferTemp = null;
       }
       if (_enableTickCallback) {
-        tickController.add(_currentTick);
+        tickController.add(tick);
       }
-      _currentTick = (_currentTick + 1) % _timeSignature;
     });
   }
 
@@ -219,16 +228,16 @@ class MetronomeWeb extends MetronomePlatform {
   }
 
   Future<web.AudioBuffer> _convertAudioFormat(web.AudioBuffer original) async {
-    final framesPerBeat = (_sampleRate * 60 / _bpm).round();
+    final frames = original.length;
     final newBuffer = _audioContext!
-        .createBuffer(channels, framesPerBeat, _sampleRate.toDouble());
+        .createBuffer(channels, frames, _sampleRate.toDouble());
     final newChannel = newBuffer.getChannelData(0).toDart;
     const scaleFactor = 32767.0;
     const inverseScale = 1.0 / scaleFactor;
 
     for (var ch = 0; ch < original.numberOfChannels; ch++) {
       final channelData = original.getChannelData(ch).toDart;
-      final maxCopyLength = framesPerBeat.clamp(0, channelData.length);
+      final maxCopyLength = frames.clamp(0, channelData.length);
 
       for (var j = 0; j < maxCopyLength; j++) {
         final srcPos = (j * original.sampleRate / _sampleRate).round();

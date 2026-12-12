@@ -35,7 +35,7 @@ class MetronomeDisplay extends StatelessWidget {
   Widget _buildBpmDisplay(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final bpmValue = bpm.toStringAsFixed(
-      context.read<SettingsModel>().numDecimal,
+      context.watch<SettingsModel>().numDecimal,
     );
 
     return Column(
@@ -52,13 +52,16 @@ class MetronomeDisplay extends StatelessWidget {
         const SizedBox(height: 4),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
-          child: Text(
-            bpmValue,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             key: ValueKey<String>(bpmValue),
-            style: TextStyle(
-              fontSize: 72,
-              fontWeight: FontWeight.w700,
-              color: colorScheme.onSurface,
+            child: Text(
+              bpmValue,
+              style: TextStyle(
+                fontSize: 72,
+                fontWeight: FontWeight.w700,
+                color: colorScheme.onSurface,
+              ),
             ),
           ),
         ),
@@ -89,7 +92,7 @@ class MetronomeDisplay extends StatelessWidget {
   Widget _buildQuarterNoteEquivalent(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final equivalent = quarterNoteBpm.toStringAsFixed(
-      context.read<SettingsModel>().numDecimal,
+      context.watch<SettingsModel>().numDecimal,
     );
 
     return Container(
@@ -136,11 +139,13 @@ class MetronomeDisplay extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: colorScheme.primary),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 14,
-              color: colorScheme.onSurface,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                color: colorScheme.onSurface,
+              ),
             ),
           ),
         ],

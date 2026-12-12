@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:musical_note_calculator/l10n/app_localizations.dart';
+import 'package:provider/provider.dart';
 
+import '../ParamData/settings_model.dart';
 import '../UI/adaptive_layout.dart';
 import '../UI/app_bar.dart';
 import '../UI/bottom_navigation_bar.dart';
@@ -32,7 +34,18 @@ class _MainScreenState extends State<MainScreen> {
   bool _showMetronomePanel = false;
   double _metronomeBpm = 120;
   String _metronomeNote = 'quarter_note';
-  String _metronomeInterval = '0';
+  double? get _inputBpm {
+    final bpm = double.tryParse(bpmController.text);
+    return bpm != null && bpm.isFinite && bpm > 0 ? bpm : null;
+  }
+
+  void _updateTempo() {
+    if (!_showMetronomePanel) return;
+    final bpm = _inputBpm;
+    if (bpm != null && bpm != _metronomeBpm) {
+      setState(() => _metronomeBpm = bpm);
+    }
+  }
 
   @override
   void initState() {
@@ -40,6 +53,7 @@ class _MainScreenState extends State<MainScreen> {
     bpmController = TextEditingController(
       text: const String.fromEnvironment('RYTMICA_SCREENSHOT_BPM'),
     );
+    bpmController.addListener(_updateTempo);
     _pages = [
       HomePage(
         bpmController: bpmController,
@@ -81,7 +95,7 @@ class _MainScreenState extends State<MainScreen> {
   void _toggleMetronomePanel() {
     setState(() {
       if (!_showMetronomePanel) {
-        _metronomeBpm = double.tryParse(bpmController.text) ?? 120;
+        _metronomeBpm = _inputBpm ?? 120;
       }
       _showMetronomePanel = !_showMetronomePanel;
     });
@@ -91,7 +105,6 @@ class _MainScreenState extends State<MainScreen> {
     setState(() {
       _metronomeBpm = bpm;
       _metronomeNote = note;
-      _metronomeInterval = interval;
       _showMetronomePanel = true;
     });
   }
@@ -124,6 +137,8 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<SettingsModel>();
+    final activeNote = settings.findNoteData(_metronomeNote);
     // Let Flutter select a usable sub-screen when a physical hinge or a
     // separating fold exists. The continuous iPhone Duo display uses the
     // whole window, with its asymmetric camera/status-bar insets.
@@ -281,8 +296,11 @@ class _MainScreenState extends State<MainScreen> {
                             ),
                             child: MetronomeContent(
                               bpm: _metronomeBpm,
-                              note: _metronomeNote,
-                              interval: _metronomeInterval,
+                              note: activeNote.name,
+                              interval: settings.formatNoteDuration(
+                                _metronomeBpm,
+                                activeNote,
+                              ),
                             ),
                           ),
                         ),

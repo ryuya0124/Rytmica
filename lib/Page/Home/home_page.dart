@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 
 import '../../ParamData/settings_model.dart';
 import '../Metronome/metronome_page.dart';
-import '../../ParamData/notes.dart';
 import 'UI/unit_switch_section.dart';
 import 'UI/notes_list.dart';
 import '../../UI/adaptive_layout.dart';
@@ -31,14 +30,12 @@ class HomePage extends StatefulWidget {
 class HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late TextEditingController bpmController;
   late FocusNode bpmFocusNode;
-  late String selectedUnit;
   late StreamController<List<Map<String, String>>> _notesStreamController;
   List<String> units = ['auto', 's', 'ms', 'µs'];
 
   @override
   void initState() {
     super.initState();
-    selectedUnit = context.read<SettingsModel>().selectedUnit;
     bpmController = widget.bpmController;
     bpmFocusNode = widget.bpmFocusNode;
 
@@ -46,10 +43,13 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _notesStreamController =
         StreamController<List<Map<String, String>>>.broadcast();
     WidgetsBinding.instance.addObserver(this);
+  }
 
-    // 初期計算をトリガー
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _calculateNotes();
+      if (mounted) _calculateNotes();
     });
   }
 
@@ -89,9 +89,9 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
             ),
             UnitSwitchSection(
-              selectedUnit: selectedUnit,
+              selectedUnit: context.watch<SettingsModel>().selectedUnit,
               units: units,
-              onChanged: _handleUnitChange,
+              onChanged: context.read<SettingsModel>().setUnit,
             ),
             NotesList(
               notesStream: _notesStreamController.stream,
@@ -140,12 +140,6 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _handleUnitChange(String newUnit) {
-    setState(() => selectedUnit = newUnit);
-    context.read<SettingsModel>().setUnit(newUnit);
-    _calculateNotes();
-  }
-
   void _calculateNotes() {
     final bpmInput = bpmController.text;
     if (bpmInput.isEmpty) {
@@ -154,49 +148,20 @@ class HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
 
     final bpm = double.tryParse(bpmInput);
-    if (bpm == null || bpm <= 0) {
+    if (bpm == null || !bpm.isFinite || bpm <= 0) {
       _notesStreamController.add([]);
       return;
     }
 
-    final quarterNoteLengthMs = 60000.0 / bpm;
-
-    final notesList = notes.map((note) {
-      final double durationMs = calculateNoteLength(
-        quarterNoteLengthMs,
-        note.note,
-        isDotted: note.dotted,
-      );
-
-      // auto選択時は値に応じて適切な単位を自動選択
-      String displayUnit;
-      double conversionFactor;
-      if (selectedUnit == 'auto') {
-        if (durationMs >= 1000) {
-          displayUnit = 's';
-          conversionFactor = 1 / 1000.0;
-        } else if (durationMs >= 1) {
-          displayUnit = 'ms';
-          conversionFactor = 1.0;
-        } else {
-          displayUnit = 'µs';
-          conversionFactor = 1000.0;
-        }
-      } else {
-        displayUnit = selectedUnit;
-        conversionFactor = selectedUnit == 's'
-            ? 1 / 1000.0
-            : selectedUnit == 'µs'
-            ? 1000.0
-            : 1.0;
-      }
-
-      return {
-        'name': note.name,
-        'duration':
-            '${(durationMs * conversionFactor).toStringAsFixed(context.read<SettingsModel>().numDecimal)} $displayUnit',
-      };
-    }).toList();
+    final settings = context.read<SettingsModel>();
+    final notesList = settings.allNotes
+        .map(
+          (note) => {
+            'name': note.name,
+            'duration': settings.formatNoteDuration(bpm, note),
+          },
+        )
+        .toList();
 
     _notesStreamController.add(notesList);
   }

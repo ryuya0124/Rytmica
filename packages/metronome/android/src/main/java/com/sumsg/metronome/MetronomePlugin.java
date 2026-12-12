@@ -49,42 +49,51 @@ public class MetronomePlugin implements FlutterPlugin, MethodCallHandler {
     switch (call.method) {
       case "init":
         metronomeInit(call);
+        result.success(null);
         break;
       case "play":
         metronome.play();
+        result.success(null);
         break;
       case "pause":
         metronome.pause();
+        result.success(null);
         break;
       case "stop":
         metronome.stop();
+        result.success(null);
         break;
       case "getVolume":
         result.success(metronome.audioVolume);
         break;
       case "setVolume":
         setVolume(call);
+        result.success(null);
         break;
       case "isPlaying":
         result.success(metronome.isPlaying());
         break;
       case "setBPM":
         setBPM(call);
+        result.success(null);
         break;
       case "getBPM":
         result.success(metronome.audioBpm);
         break;
       case "setTimeSignature":
         setTimeSignature(call);
+        result.success(null);
         break;
       case "getTimeSignature":
         result.success(metronome.audioTimeSignature);
         break;
       case "setAudioFile":
         setAudioFile(call);
+        result.success(null);
         break;
       case "destroy":
         metronome.destroy();
+        result.success(null);
         break;
       default:
         result.notImplemented();
@@ -112,8 +121,8 @@ public class MetronomePlugin implements FlutterPlugin, MethodCallHandler {
     Integer timeSignature = call.argument("timeSignature");
     int timeSignatureValue = (timeSignature != null) ? timeSignature : 0;
 
-    Integer bpmValue = call.argument("bpm");
-    int bpm = (bpmValue != null) ? bpmValue : 120;
+    Number bpmValue = call.argument("bpm");
+    double bpm = (bpmValue != null) ? bpmValue.doubleValue() : 120;
 
     Double volumeValue = call.argument("volume");
     float volume = (volumeValue != null) ? volumeValue.floatValue() : 0.5F;
@@ -140,9 +149,9 @@ public class MetronomePlugin implements FlutterPlugin, MethodCallHandler {
 
   private void setBPM(@NonNull MethodCall call) {
     if (metronome != null) {
-      Integer _bpm = call.argument("bpm");
+      Number _bpm = call.argument("bpm");
       if (_bpm != null) {
-        metronome.setBPM(_bpm);
+        metronome.setBPM(_bpm.doubleValue());
       }
     }
   }

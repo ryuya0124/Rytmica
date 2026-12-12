@@ -133,12 +133,12 @@ class _CustomNotesContentState extends State<CustomNotesContent> {
           width: double.infinity,
           child: FilledButton.icon(
             onPressed:
-                (nameController.text.isNotEmpty &&
+                (nameController.text.trim().isNotEmpty &&
                     valueController.text.isNotEmpty)
                 ? () {
                     final name = nameController.text;
                     final value = double.tryParse(valueController.text);
-                    if (value != null && value > 0) {
+                    if (value != null && value.isFinite && value > 0) {
                       context.read<SettingsModel>().addCustomNote(name, value);
                       nameController.clear();
                       valueController.clear();

@@ -12,7 +12,7 @@
 
 Metronome::Metronome(HWND window, const std::vector<uint8_t> &mainFileBytes,
                      const std::vector<uint8_t> &accentedFileBytes,
-                     int bpm, int timeSignature, double volume, int sampleRate)
+                     double bpm, int timeSignature, double volume, int sampleRate)
     : windowHandle(window), audioBpm(bpm), audioTimeSignature(timeSignature), audioVolume(volume), sampleRate(sampleRate)
 {
     if (mainFileBytes.empty())
@@ -36,6 +36,8 @@ void Metronome::Play()
 {
     if (!playing.exchange(true))
     {
+        writeCursor = playCursor = 0;
+        currentTick = 0;
         audioBuffer = generateBuffer();
         if (hWaveOut)
         {
@@ -84,7 +86,7 @@ void Metronome::Stop()
         }
     }
 }
-void Metronome::SetBPM(int bpm)
+void Metronome::SetBPM(double bpm)
 {
     if (audioBpm != bpm)
     {
@@ -96,7 +98,6 @@ void Metronome::SetBPM(int bpm)
         audioBpm = bpm;
         if (wasPlaying)
         {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
             Play();
         }
     }
@@ -192,7 +193,7 @@ std::vector<int16_t> Metronome::generateBuffer()
 {
     std::lock_guard<std::mutex>
         lock(paramMutex);
-    int newBeatLength = static_cast<int>(sampleRate * 60.0 / audioBpm);
+    int newBeatLength = static_cast<int>(std::lround(sampleRate * 60.0 / audioBpm));
     std::vector<int16_t> bufferBar;
     if (audioTimeSignature < 2)
     {
@@ -327,9 +328,9 @@ void Metronome::PlaySound()
     }
 
     //
-    const int beatMs = 60000 / audioBpm;
+    const auto beatUs = std::llround(60000000.0 / audioBpm);
     auto sleepUntil = std::chrono::steady_clock::now() +
-                      std::chrono::milliseconds(beatMs);
+                      std::chrono::microseconds(beatUs);
     
     // Interruptible sleep
     std::unique_lock<std::mutex> lock(stopMutex);
