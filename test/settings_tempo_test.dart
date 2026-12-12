@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musical_note_calculator/main.dart';
+import 'package:musical_note_calculator/UI/modern_side_bar.dart';
 import 'package:musical_note_calculator/Page/Metronome/metronome_content.dart';
 import 'package:musical_note_calculator/Page/Settings/UI/advanced_settings_section.dart';
 import 'package:musical_note_calculator/Page/Home/UI/note_card.dart';
@@ -305,4 +306,56 @@ void main() {
       expect(card, findsNothing);
     },
   );
+
+  testWidgets(
+    'time scale and precision refresh note count and BPM conversion',
+    (tester) async {
+      for (final note in notes.where((n) => n.name != 'quarter_note')) {
+        settings.toggleNoteEnabled(note.name);
+      }
+      await open(tester, '120');
+      Future<void> select(int index) async {
+        tester
+            .widget<ModernSideBar>(find.byType(ModernSideBar))
+            .onDestinationSelected(index);
+        await tester.pumpAndSettle();
+      }
+
+      await select(1);
+      final loc = AppLocalizations.of(
+        tester.element(find.byType(ModernSideBar)),
+      )!;
+      expect(find.text(loc.noteCountValue('2.00')), findsOneWidget);
+      settings.setTimeScale('100ms');
+      settings.setNumDecimal(3);
+      await tester.pumpAndSettle();
+      expect(find.text(loc.noteCountValue('0.200')), findsOneWidget);
+      expect(
+        tester
+            .widget<SegmentedButton<String>>(
+              find.byType(SegmentedButton<String>),
+            )
+            .selected,
+        {'100ms'},
+      );
+      await select(2);
+      await tester.tap(find.byType(ExpansionTile));
+      await tester.pumpAndSettle();
+      expect(find.text('BPM: 120.000'), findsOneWidget);
+      settings.setNumDecimal(1);
+      await tester.pumpAndSettle();
+      expect(find.text('BPM: 120.0'), findsOneWidget);
+    },
+  );
+
+  testWidgets('max precision fits compact metronome', (tester) async {
+    settings.setNumDecimal(20);
+    await open(tester, '120.5');
+    await tester.tap(find.byKey(const ValueKey('metronome-toggle')));
+    await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    await tester.pumpAndSettle();
+    expect(find.byType(MetronomeContent), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
