@@ -34,8 +34,11 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, re
+          import json, os, re
           from pathlib import Path
+          pinned = json.loads(Path('.fvmrc').read_text())['flutter']
+          if os.environ['FLUTTER_VERSION'] != pinned:
+              raise SystemExit(f'FLUTTER_VERSION must match .fvmrc ({pinned})')
           version = re.search(r'^version: ([0-9]+\.[0-9]+\.[0-9]+)\+', Path('pubspec.yaml').read_text(), re.M).group(1)
           if os.environ['RELEASE_VERSION'] != version:
               raise SystemExit(f'Release tag must match pubspec version {version}')
